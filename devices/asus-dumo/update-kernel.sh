@@ -1,23 +1,22 @@
 #!/usr/bin/env bash
-# Update only the kernel partition (kernel + device trees + boot initrd) of the
-# running auk tablet over SSH. No card reflash: the tablet keeps its password,
-# SSH host keys and Wi-Fi.
+# Update only the kernel partition (kernel + device trees + boot initrd) of a
+# tablet that is running NixOS, over SSH. The root filesystem is not touched.
 #
-# Only valid when the build changed nothing but the kernel partition (e.g.
-# device-tree fixes). For changes to the NixOS system itself, reflash the card
-# or deploy the system some other way (e.g. colmena).
+# Only valid when nothing but the kernel partition changed. Changes to the NixOS
+# system itself have to be deployed separately (or by flashing a new image).
 #
-# Usage:  ./update-auk-kernel.sh [user@host] [build]
-#   user@host  default vergilcw@auk.local
-#   build      a kernel partition image (depthcharge `kpart` output), or a disk
-#              image build that contains one; default ./result next to this script
+# Usage:  devices/asus-dumo/update-kernel.sh user@host [build]
+#   user@host  the tablet; the user needs sudo
+#   build      a kernel partition image (the `depthcharge.kpart` output), or a
+#              disk image build that contains one; default ./result
 # Run it in a normal terminal: it asks for the tablet's sudo password.
 set -euo pipefail
 
-HOST="${1:-vergilcw@auk.local}"
-RESULT="${2:-$(dirname "$(readlink -f "$0")")/result}"
-
 die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
+
+[ $# -ge 1 ] && [ $# -le 2 ] || die "usage: $0 user@host [build]"
+HOST=$1
+RESULT=${2:-./result}
 
 build=$(readlink -e "$RESULT") || die "no build at $RESULT"
 if [ -f "$build" ]; then
