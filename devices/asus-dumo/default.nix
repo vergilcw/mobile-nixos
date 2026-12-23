@@ -1,5 +1,9 @@
 { config, lib, pkgs, ... }:
 
+let
+  # Whether stage-1 makes the USB-C port act as a USB gadget (device mode).
+  useGadget = config.mobile.usb.mode != null && config.mobile.boot.stage-1.usb.enable;
+in
 {
   mobile.device.name = "asus-dumo";
   mobile.device.identity = {
@@ -21,7 +25,36 @@
   };
 
   mobile.system.depthcharge.kpart = {
-    dtbs = "${config.mobile.boot.stage-1.kernel.package}/dtbs/rockchip";
+    # The USB-C port's USB2 PHY (u2phy0 otg-port) decides by itself whether
+    # to stay powered, from its own VBUS and ID detection. Neither signal is
+    # wired on gru-scarlet: the Chrome EC handles the Type-C port. So about two
+    # seconds after probe the PHY suspends itself, and USB devices on the port
+    # stop working (a keyboard enumerates at boot, then sends nothing; devices
+    # plugged in later are never seen).
+    # Point the PHY at the EC's extcon, so it follows the EC's host/device
+    # state (EXTCON_USB_HOST) like the dwc3 controller already does.
+    #
+    # That alone still powers the PHY down on every unplug and back up ~2s
+    # after the next plug, and the controller then often misses the new device
+    # entirely (it only appears after a controller reset). So when no gadget
+    # is wanted, put the controller in plain host mode, as upstream gru does:
+    # the PHY driver then skips its OTG state machine and keeps the port
+    # powered for good.
+    dtbs = pkgs.runCommand "asus-dumo-dtbs" {
+      nativeBuildInputs = [ pkgs.buildPackages.dtc ];
+    } ''
+      cp -r ${config.mobile.boot.stage-1.kernel.package}/dtbs/rockchip $out
+      chmod -R u+w $out
+      for dtb in $out/rk3399-gru-scarlet*.dtb; do
+        phandle=$(fdtget -t x "$dtb" /spi@ff200000/ec@0/extcon0 phandle)
+        fdtput -t x "$dtb" /syscon@ff770000/usb2-phy@e450 extcon "$phandle"
+        echo "$(basename "$dtb"): usb2-phy@e450 extcon = <0x$phandle>"
+        ${lib.optionalString (!useGadget) ''
+          fdtput -t s "$dtb" /usb@fe800000/usb@fe800000 dr_mode host
+          echo "$(basename "$dtb"): usb@fe800000 dr_mode = host"
+        ''}
+      done
+    '';
   };
 
   # Serial console on ttyS2, using a suzyqable or equivalent.
@@ -57,6 +90,9 @@
 
   mobile.boot.stage-1.tasks = [
     ./fixup_sdhci_arasan_task.rb
-    ./usb_role_switch_task.rb
-  ];
+  ]
+  # Forcing the port into device mode only makes sense when stage-1 sets up
+  # a USB gadget; it also depends on Tasks::SetupGadgetMode existing.
+  ++ lib.optional useGadget ./usb_role_switch_task.rb
+  ;
 }

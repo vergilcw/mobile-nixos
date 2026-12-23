@@ -17,3 +17,38 @@ Note that this is only to allow you to boot unverified images.
 
 You might want to configure other options with GBB flags, left as an
 exercise to the reader.
+
+=== USB-C port
+
+By default, stage-1 uses the port as a USB gadget (device mode). To use it for
+docks and other USB devices instead, turn the gadget off. The port is then kept
+in host mode:
+
+[source,nix]
+----
+mobile.boot.stage-1.usb.enable = false;
+----
+
+Known issue: full-speed devices such as keyboards fail with `-71` errors, both
+plugged in directly and behind a dock. High-speed devices (hubs, Ethernet, card
+readers) work.
+
+=== Known issues with the 5.10 kernel
+
+* `wpa_supplicant` can fail to start with `status=226/NAMESPACE` ("Failed to set
+  up mount namespacing"), which leaves the tablet without Wi-Fi. Overriding the
+  unit's `RootDirectory`, `Bind*Paths`, `Private*` and `Protect*` options works
+  around it.
+* The NixOS firewall fails to load its rules (`RULE_APPEND failed`).
+
+=== Updating the kernel
+
+Switching to a new NixOS generation does not update the kernel, initrd or device
+trees, which live in the `KERNEL-A` partition. To write a new one over SSH
+without flashing the whole image:
+
+[source,console]
+----
+$ nix-build --argstr device asus-dumo -A outputs.depthcharge.kpart
+$ devices/asus-dumo/update-kernel.sh user@tablet
+----
