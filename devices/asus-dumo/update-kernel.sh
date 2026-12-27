@@ -31,8 +31,17 @@ fi
 [ "$(head -c 8 "$kpart" | tr -d '\0')" = CHROMEOS ] || die "$kpart is not a depthcharge kernel partition image"
 echo "Kernel partition image: $kpart ($(stat -Lc %s "$kpart") bytes)"
 
-# Runs on the tablet, as root.
-REMOTE=$(cat <<'EOF'
+# Per-run upload directory, removed on every exit path. (After a reboot the
+# tablet is unreachable, but by then the image is already gone.)
+tmp=$(ssh "$HOST" mktemp -d) || die "cannot reach $HOST"
+trap 'ssh -o ConnectTimeout=5 "$HOST" "rm -rf $tmp" 2>/dev/null || true' EXIT
+
+scp "$kpart" "$HOST:$tmp/kpart.img"
+
+# Runs on the tablet, as root. Uploaded as a file rather than passed on the
+# command line, so it doesn't matter which login shell the user has there.
+# shellcheck disable=SC2029  # expanded locally on purpose
+ssh "$HOST" "cat > $tmp/write.sh" <<'EOF'
 set -euo pipefail
 img=$1
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
@@ -60,13 +69,7 @@ rm -f "$img"
 read -rp 'Reboot now? [y/N] ' r
 if [ "$r" = y ]; then systemctl reboot; fi
 EOF
-)
 
-# Per-run upload directory, removed on every exit path. (After a reboot the
-# tablet is unreachable, but by then the image is already gone.)
-tmp=$(ssh "$HOST" mktemp -d) || die "cannot reach $HOST"
-trap 'ssh -o ConnectTimeout=5 "$HOST" "rm -rf $tmp" 2>/dev/null || true' EXIT
-
-scp "$kpart" "$HOST:$tmp/kpart.img"
+# A separate connection with a terminal, for the sudo password and the prompts.
 # shellcheck disable=SC2029  # expanded locally on purpose
-ssh -t "$HOST" "sudo bash -c $(printf '%q' "$REMOTE") _ $tmp/kpart.img"
+ssh -t "$HOST" "sudo bash $tmp/write.sh $tmp/kpart.img"
