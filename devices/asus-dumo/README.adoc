@@ -39,7 +39,6 @@ readers) work.
   up mount namespacing"), which leaves the tablet without Wi-Fi. Overriding the
   unit's `RootDirectory`, `Bind*Paths`, `Private*` and `Protect*` options works
   around it.
-* The NixOS firewall fails to load its rules (`RULE_APPEND failed`).
 
 === Updating the kernel
 
