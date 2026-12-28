@@ -18,6 +18,19 @@ Note that this is only to allow you to boot unverified images.
 You might want to configure other options with GBB flags, left as an
 exercise to the reader.
 
+=== Writing the SD card
+
+`flash-sd.sh` writes the disk image to an SD card and grows the root partition
+to fill it. With `--wifi`, it then opens a Wi-Fi profile on the card to fill in,
+so that a system using NetworkManager is online from the first boot. The disk is
+erased, so check its name with `lsblk` first.
+
+[source,console]
+----
+$ nix-build --argstr device asus-dumo -A outputs.default
+$ devices/asus-dumo/flash-sd.sh --wifi /dev/sdX
+----
+
 === USB-C port
 
 By default, stage-1 uses the port as a USB gadget (device mode). To use it for
@@ -31,7 +44,10 @@ mobile.boot.stage-1.usb.enable = false;
 
 Known issue: full-speed devices such as keyboards fail with `-71` errors, both
 plugged in directly and behind a dock. High-speed devices (hubs, Ethernet, card
-readers) work.
+readers) work. Try another cable first, as a bad one causes the same errors.
+
+To see what the port does when a device isn't detected, copy `usb-diag.sh` to
+the tablet and run it as root over SSH.
 
 === Known issues with the 5.10 kernel
 
