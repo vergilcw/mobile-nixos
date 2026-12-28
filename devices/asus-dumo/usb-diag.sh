@@ -54,10 +54,16 @@ step 30 "STEP 3: Unplug it and plug it back in, the same way up as in step 2."
 
 driver=$(readlink -f /sys/bus/platform/devices/$CTRL/driver)
 if [ -e "$driver/unbind" ]; then
+  printf '\n>>> STEP 4: Resetting the USB-C controller. Leave the device plugged in.\n\n'
+  # Watch from before the reset, to catch its messages too.
+  timeout 20 dmesg -W &
+  watcher=$!
+  sleep 1
   echo "$CTRL" > "$driver/unbind" && echo "-- controller unbound"
   sleep 2
   echo "$CTRL" > "$driver/bind" && echo "-- controller bound again"
-  step 15 "STEP 4: The USB-C controller was reset. Leave the device plugged in."
+  wait "$watcher"
+  state
   step 30 "STEP 5: Unplug the device and plug it back in."
 else
   echo "-- no driver is bound to $CTRL, skipping the reset"

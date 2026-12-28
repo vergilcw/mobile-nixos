@@ -51,6 +51,21 @@ unmount_all() {
   done
 }
 
+# Make the kernel use the partition table that is now on the disk. This fails
+# while a partition is mounted, and the desktop can mount one at any moment.
+reread_partitions() {
+  local try
+  for try in 1 2 3 4 5; do
+    unmount_all
+    if sudo blockdev --rereadpt "$DEV"; then
+      unmount_all
+      return
+    fi
+    sleep "$try"
+  done
+  die "$DEV stays in use, cannot reread its partition table"
+}
+
 # e2fsck exits with 1 when it fixed something. Higher is a real problem.
 check_fs() {
   local rc=0
@@ -61,11 +76,12 @@ check_fs() {
 size=$(lsblk -dbno SIZE "$DEV")
 [ "$size" -gt 0 ] || die "$DEV has size 0: the card isn't in the reader"
 [ "$size" -ge "$(stat -c %s "$IMG")" ] || die "$IMG doesn't fit on $DEV"
-# Some built-in readers report their cards as not removable, hence mmc.
-case "$(lsblk -dno RM,TRAN "$DEV" | xargs)" in
-  1*|*usb|*mmc) ;;
-  *) die "$DEV is not a removable disk, refusing to write" ;;
-esac
+# Some built-in readers report their cards as not removable. The kernel tells SD
+# cards from internal eMMC storage by the MMC device type.
+if [ "$(lsblk -dno RM "$DEV" | xargs)" != 1 ] \
+  && [ "$(cat "/sys/class/block/${DEV##*/}/device/type" 2>/dev/null)" != SD ]; then
+  die "$DEV is not a removable disk, refusing to write"
+fi
 if lsblk -lno MOUNTPOINTS "$DEV" | grep -qxE '/|/boot(/.*)?|/nix(/.*)?|/home|\[SWAP\]'; then
   die "$DEV is in use by the running system, refusing to write"
 fi
@@ -78,8 +94,7 @@ read -rp $'\nType yes to continue: ' ok
 say "Writing the image"
 unmount_all
 sudo dd if="$IMG" of="$DEV" bs=4M conv=fsync status=progress
-sudo blockdev --rereadpt "$DEV" || true
-unmount_all
+reread_partitions
 
 # The tablet's stage-1 grows the filesystem on first boot, but not the partition.
 say "Growing the root partition and filesystem"
@@ -89,8 +104,7 @@ partn=$(cat "/sys/class/block/${part##*/}/partition")
 # Move the backup GPT to the real end of the disk first.
 sudo sfdisk --relocate gpt-bak-std "$DEV"
 echo ',+' | sudo sfdisk --no-reread -N "$partn" "$DEV"
-sudo blockdev --rereadpt "$DEV"
-unmount_all
+reread_partitions
 check_fs
 sudo resize2fs "$part"
 check_fs
