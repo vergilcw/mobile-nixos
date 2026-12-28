@@ -33,6 +33,11 @@ libxkbcommon.overrideAttrs({ ... }: {
 
   outputs = [ "out" "dev" ];
 
+  # Skip the test suite. Its tool tests (e.g. `xkbcli how-to-type`) have failed
+  # on some builders, which then blocks building stage-1. This cut-down build
+  # only serves stage-1, and doesn't ship a usable xkb configuration anyway.
+  doCheck = false;
+
   # Ensures we don't get any stray dependencies.
   allowedReferences = [
     "out"

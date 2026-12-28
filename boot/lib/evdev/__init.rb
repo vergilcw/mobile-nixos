@@ -26,8 +26,17 @@ module Evdev
     # `evdev` works on `/dev/input/event*` nodes.
     # Check them *all*. We can't know which is a keyboard.
     Dir.glob("/dev/input/event*").each do |dev_path|
+      # Input devices can disappear between the glob and the open, e.g. a
+      # USB keyboard dropping off when the USB-C port switches to device mode.
+      # Skip them instead of aborting stage-1 with an uncaught exception.
+      dev = begin
+        File.open(dev_path, "r")
+      rescue SystemCallError => e
+        $stderr.puts("warning: Could not open #{dev_path}: #{e.inspect}")
+        next
+      end
 
-      File.open(dev_path, "r") do |dev|
+      begin
         fd = dev.fileno
         evdev = FFI.libevdev_new()
 
@@ -52,6 +61,8 @@ module Evdev
 
         FFI.libevdev_free(evdev)
         return ret if ret
+      ensure
+        dev.close
       end
     end
 
