@@ -24,6 +24,18 @@ in
     kernel.package = pkgs.callPackage ./kernel {};
   };
 
+  mobile.kernel.structuredConfig = [
+    (helpers: with helpers; {
+      # Required by systemd automounts. The kernel config normalization turns it
+      # off unless a device asks for it.
+      AUTOFS_FS = yes;
+      # GPU
+      DRM_PANFROST = yes;
+      # USB speakers, and docks with audio
+      SND_USB_AUDIO = yes;
+    })
+  ];
+
   mobile.system.depthcharge.kpart = {
     # The USB-C port's USB2 PHY (u2phy0 otg-port) decides by itself whether
     # to stay powered, from its own VBUS and ID detection. Neither signal is
@@ -43,12 +55,15 @@ in
     dtbs = pkgs.runCommand "asus-dumo-dtbs" {
       nativeBuildInputs = [ pkgs.buildPackages.dtc ];
     } ''
-      cp -r ${config.mobile.boot.stage-1.kernel.package}/dtbs/rockchip $out
+      # Only the device trees for this board: all of the Rockchip ones together
+      # take 15 MiB, and the firmware on gru boards can't load images over 32 MiB.
+      mkdir -p $out
+      cp ${config.mobile.boot.stage-1.kernel.package}/dtbs/rockchip/rk3399-gru-scarlet*.dtb $out/
       chmod -R u+w $out
       for dtb in $out/rk3399-gru-scarlet*.dtb; do
         phandle=$(fdtget -t x "$dtb" /spi@ff200000/ec@0/extcon0 phandle)
-        fdtput -t x "$dtb" /syscon@ff770000/usb2-phy@e450 extcon "$phandle"
-        echo "$(basename "$dtb"): usb2-phy@e450 extcon = <0x$phandle>"
+        fdtput -t x "$dtb" /syscon@ff770000/usb2phy@e450 extcon "$phandle"
+        echo "$(basename "$dtb"): usb2phy@e450 extcon = <0x$phandle>"
         ${lib.optionalString (!useGadget) ''
           fdtput -t s "$dtb" /usb@fe800000/usb@fe800000 dr_mode host
           echo "$(basename "$dtb"): usb@fe800000 dr_mode = host"
@@ -85,7 +100,7 @@ in
 
   mobile.boot.stage-1.bootConfig = {
     # Used by target-disk-mode to share the internal drive
-    storage.internal = "/dev/disk/by-path/platform-fe330000.sdhci";
+    storage.internal = "/dev/disk/by-path/platform-fe330000.mmc";
   };
 
   mobile.boot.stage-1.tasks = [

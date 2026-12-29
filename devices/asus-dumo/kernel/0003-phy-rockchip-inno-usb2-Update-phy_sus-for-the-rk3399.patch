@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Samuel Dionne-Riel <samuel@dionne-riel.com>
+Date: Tue, 29 Dec 2026 19:33:37 +0000
+Subject: [PATCH] phy: rockchip-inno-usb2: Update phy_sus for the rk3399 OTG
+ ports
+
+These magic numbers (from Rockchip) seem to remove those spurious
+errors on the host side:
+
+    device descriptor read/64, error -32
+
+Origin: https://chromium-review.googlesource.com/c/chromiumos/third_party/kernel/+/683959/7
+
+(Rebased on v6.18. Dropped the unrelated rk3366 change.)
+---
+ drivers/phy/rockchip/phy-rockchip-inno-usb2.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/phy/rockchip/phy-rockchip-inno-usb2.c b/drivers/phy/rockchip/phy-rockchip-inno-usb2.c
+index 8f4c08e59..d35d7bc21 100644
+--- a/drivers/phy/rockchip/phy-rockchip-inno-usb2.c
++++ b/drivers/phy/rockchip/phy-rockchip-inno-usb2.c
+@@ -1858,7 +1858,7 @@ static const struct rockchip_usb2phy_cfg rk3399_phy_cfgs[] = {
+ 		.clkout_ctl	= { 0xe450, 4, 4, 1, 0 },
+ 		.port_cfgs	= {
+ 			[USB2PHY_PORT_OTG] = {
+-				.phy_sus	= { 0xe454, 1, 0, 2, 1 },
++				.phy_sus	= { 0xe454, 8, 0, 0x052, 0x1d1 },
+ 				.bvalid_det_en	= { 0xe3c0, 3, 3, 0, 1 },
+ 				.bvalid_det_st	= { 0xe3e0, 3, 3, 0, 1 },
+ 				.bvalid_det_clr	= { 0xe3d0, 3, 3, 0, 1 },
+@@ -1900,7 +1900,7 @@ static const struct rockchip_usb2phy_cfg rk3399_phy_cfgs[] = {
+ 		.clkout_ctl	= { 0xe460, 4, 4, 1, 0 },
+ 		.port_cfgs	= {
+ 			[USB2PHY_PORT_OTG] = {
+-				.phy_sus        = { 0xe464, 1, 0, 2, 1 },
++				.phy_sus	= { 0xe464, 8, 0, 0x052, 0x1d1 },
+ 				.bvalid_det_en  = { 0xe3c0, 8, 8, 0, 1 },
+ 				.bvalid_det_st  = { 0xe3e0, 8, 8, 0, 1 },
+ 				.bvalid_det_clr = { 0xe3d0, 8, 8, 0, 1 },

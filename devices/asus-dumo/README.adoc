@@ -49,13 +49,6 @@ readers) work. Try another cable first, as a bad one causes the same errors.
 To see what the port does when a device isn't detected, copy `usb-diag.sh` to
 the tablet and run it as root over SSH.
 
-=== Known issues with the 5.10 kernel
-
-* `wpa_supplicant` can fail to start with `status=226/NAMESPACE` ("Failed to set
-  up mount namespacing"), which leaves the tablet without Wi-Fi. Overriding the
-  unit's `RootDirectory`, `Bind*Paths`, `Private*` and `Protect*` options works
-  around it.
-
 === Updating the kernel
 
 Switching to a new NixOS generation does not update the kernel, initrd or device
