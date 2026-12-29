@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Samuel Dionne-Riel <samuel@dionne-riel.com>
+Date: Tue, 29 Dec 2026 19:33:38 +0000
+Subject: [PATCH] WIP: usb: dwc3: Force output B_sessionvalid asserted
+
+The vbus detect pin on Gru boards is not connected to the type-c
+interface. Forcing the B_sessionvalid register to true is needed on
+those boards for device mode to work.
+
+Origin: https://chromium-review.googlesource.com/c/chromiumos/third_party/kernel/+/683960/6
+
+(Rewritten for v6.18: only done when the role is switched, outside of
+atomic context, and only for boards which ask for it.)
+---
+ drivers/usb/dwc3/drd.c | 29 +++++++++++++++++++++++++++++
+ 1 file changed, 29 insertions(+)
+
+diff --git a/drivers/usb/dwc3/drd.c b/drivers/usb/dwc3/drd.c
+index 9558862d6..6b41e1224 100644
+--- a/drivers/usb/dwc3/drd.c
++++ b/drivers/usb/dwc3/drd.c
+@@ -8,9 +8,11 @@
+  */
+ 
+ #include <linux/extcon.h>
++#include <linux/mfd/syscon.h>
+ #include <linux/of_platform.h>
+ #include <linux/platform_device.h>
+ #include <linux/property.h>
++#include <linux/regmap.h>
+ 
+ #include "debug.h"
+ #include "core.h"
+@@ -443,6 +445,32 @@ static int dwc3_drd_notifier(struct notifier_block *nb,
+ 
+ #if IS_ENABLED(CONFIG_USB_ROLE_SWITCH)
+ #define ROLE_SWITCH 1
++/*
++ * On some RK3399 boards, namely gru, the VBUS detect pin is not connected to
++ * the Type-C port. Device mode then only works when B_sessionvalid is forced
++ * through the GRF. Does nothing unless the glue node has both properties.
++ */
++static void dwc3_force_b_sessionvalid(struct dwc3 *dwc, bool assert)
++{
++	struct device_node *glue = dwc->dev->of_node ?
++				   dwc->dev->of_node->parent : NULL;
++	struct regmap *grf;
++	u32 reg;
++
++	if (!glue || of_property_read_u32(glue, "B_sessionvalid", &reg))
++		return;
++
++	grf = syscon_regmap_lookup_by_phandle(glue, "rockchip,grf");
++	if (IS_ERR(grf)) {
++		dev_err(dwc->dev, "can't force B_sessionvalid: no grf (%ld)\n",
++			PTR_ERR(grf));
++		return;
++	}
++
++	/* The upper 16 bits are the write mask. */
++	regmap_write(grf, reg, assert ? 0x00100010 : 0x00100000);
++}
++
+ static int dwc3_usb_role_switch_set(struct usb_role_switch *sw,
+ 				    enum usb_role role)
+ {
+@@ -465,6 +493,7 @@ static int dwc3_usb_role_switch_set(struct usb_role_switch *sw,
+ 	}
+ 
+ 	dwc3_pre_set_role(dwc, role);
++	dwc3_force_b_sessionvalid(dwc, mode == DWC3_GCTL_PRTCAP_DEVICE);
+ 	dwc3_set_mode(dwc, mode);
+ 	return 0;
+ }

@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Samuel Dionne-Riel <samuel@dionne-riel.com>
+Date: Tue, 29 Dec 2026 19:33:39 +0000
+Subject: [PATCH] arm64: dts: rockchip: Set type-c port to OTG and enable role
+ switch for gru-scarlet
+
+Defaults to `host` to keep the original behaviour.
+
+(Rebased on v6.18. Also asks for the B_sessionvalid workaround.)
+---
+ arch/arm64/boot/dts/rockchip/rk3399-gru-scarlet.dtsi | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/rockchip/rk3399-gru-scarlet.dtsi b/arch/arm64/boot/dts/rockchip/rk3399-gru-scarlet.dtsi
+index 6aaaf0f7f..dd59feade 100644
+--- a/arch/arm64/boot/dts/rockchip/rk3399-gru-scarlet.dtsi
++++ b/arch/arm64/boot/dts/rockchip/rk3399-gru-scarlet.dtsi
+@@ -890,3 +890,14 @@ wlan_host_wake_l: wlan-host-wake-l {
+ 		rockchip,pins = <1 RK_PA3 RK_FUNC_GPIO &pcfg_pull_up>;
+ 	};
+ };
++
++&usbdrd3_0 {
++	rockchip,grf = <&grf>;
++	B_sessionvalid = <0x4498>;
++};
++
++&usbdrd_dwc3_0 {
++	dr_mode = "otg";
++	usb-role-switch;
++	role-switch-default-mode = "host";
++};
